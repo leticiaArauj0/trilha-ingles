@@ -64,6 +64,22 @@ svg.i{width:1em;height:1em;fill:currentColor;flex:none;display:block}
 .btn.ghost:active{box-shadow:0 0 0 var(--line)}
 .btn.danger{background:var(--card);color:var(--red);border:2px solid var(--line);box-shadow:0 4px 0 var(--line);padding:14px 18px}
 .btn.danger:active{box-shadow:0 0 0 var(--line)}
+.btn[disabled]{background:var(--locked);color:var(--locked-ink);box-shadow:0 4px 0 var(--locked-d);cursor:not-allowed}
+.btn[disabled]:active{transform:none;box-shadow:0 4px 0 var(--locked-d)}
+.finhint{font-size:13px;font-weight:700;color:var(--mute);margin-top:8px;min-height:1.2em}
+.ckhead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:18px}
+.ckhead .lbl{font-size:12px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.cl{display:grid;gap:8px;margin-top:10px}
+.ck{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:10px 12px;
+  font:800 15px/1.25 var(--f);color:var(--ink);cursor:pointer;box-shadow:0 3px 0 var(--line);transition:transform .06s,box-shadow .06s}
+.ck:active:not([disabled]){transform:translateY(3px);box-shadow:0 0 0 var(--line)}
+.ck .bx{width:28px;height:28px;border-radius:9px;border:2px solid var(--line);background:var(--soft);display:grid;place-items:center;color:transparent;font-size:20px;flex:none}
+.ck.on{border-color:var(--green);background:rgba(88,204,2,.1);box-shadow:0 3px 0 var(--green-d)}
+.ck.on .bx{background:var(--green);border-color:var(--green);color:#fff}
+.ck[disabled]{cursor:default;opacity:.8}
+.cl.off{opacity:.4;pointer-events:none}
+.ck.free{margin-top:10px;font-weight:700;font-size:14px;color:var(--mute)}
+.ck.free.on{color:var(--ink)}
 .btn-row{display:grid;gap:10px;margin-top:14px}
 .field{display:block;width:100%;font:700 16px var(--f);color:var(--ink);background:var(--soft);border:2px solid var(--line);border-radius:14px;padding:13px 14px}
 .field:focus{outline:none;border-color:var(--blue)}
@@ -150,6 +166,7 @@ label.lb{display:block;font-size:12px;font-weight:900;letter-spacing:.06em;text-
 .lab b{display:block;font-size:15px;font-weight:900}
 .lab span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13px;color:var(--mute);font-weight:700;word-break:break-word}
 .lab span.empty{opacity:.55;font-weight:600}
+.lab small{display:block;font-size:12px;font-weight:900;color:var(--blue-d);margin-top:2px}
 .lab.l{right:calc(50% - var(--off) + 50px);text-align:right}
 .lab.r{left:calc(50% + var(--off) + 50px)}
 .endcap{text-align:center;color:var(--mute);font-weight:800;font-size:14px;padding:6px 0 4px}
@@ -206,6 +223,7 @@ const MODS = [
 ].map(([id,part,a,b],k)=>({id,part,a,b,part_n:id<'10'?'01':'02'}));
 const COLORS = ['green','blue','purple','orange'];
 const OFFS = [0,46,72,46,0,-46,-72,-46];
+const STEPS = ['Fazer Anki','Escutar o áudio do texto','Assistir à aula do texto','Estudar o texto linha por linha','Adicionar frases no Anki','Ler e escutar o texto/áudio ao mesmo tempo','Escutar somente o áudio'];
 const LEVELS = ['Iniciante','Aprendiz','Explorador','Praticante','Conversador','Fluente','Mestre','Lenda'];
 
 /* ---------- utilidades ---------- */
@@ -243,9 +261,9 @@ const LESSONS = Array.from({length:COUNT},(_,i)=>{
 
 /* ---------- estado ---------- */
 const KEY = 'trilha-ingles-v1';
-let S = {titles:{},notes:{},done:{},collapsed:{}};
+let S = {titles:{},notes:{},done:{},collapsed:{},checks:{},free:{}};
 let dirty = false, dbRef = null, dbOk = false, writing = Promise.resolve();
-const norm = o => ({titles:{...(o&&o.titles)},notes:{...(o&&o.notes)},done:{...(o&&o.done)},collapsed:{...(o&&o.collapsed)}});
+const norm = o => ({titles:{...(o&&o.titles)},notes:{...(o&&o.notes)},done:{...(o&&o.done)},collapsed:{...(o&&o.collapsed)},checks:{...(o&&o.checks)},free:{...(o&&o.free)}});
 function persist(){
   dirty = true;
   try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){}
@@ -306,6 +324,29 @@ function badgeList(s){
   ];
 }
 
+/* ---------- checklist ---------- */
+const checksOf = c => { const a = S.checks[c]; return STEPS.map((_,i)=>!!(a && a[i])); };
+const nChecked = c => checksOf(c).filter(Boolean).length;
+const canFinish = c => !!S.free[c] || nChecked(c) === STEPS.length;
+const progText = c => S.done[c] ? '' : S.free[c] ? 'Sem checklist' : nChecked(c) ? nChecked(c)+'/'+STEPS.length+' etapas' : '';
+function clHTML(code){
+  const free = !!S.free[code], done = !!S.done[code], on = checksOf(code), n = on.filter(Boolean).length;
+  return '<div class="ckhead"><span class="lbl">Checklist da aula</span><span class="pill'+((free||n===STEPS.length)?' ok':'')+'">'+(free?'Sem checklist':n+' / '+STEPS.length)+'</span></div>'+
+    '<div class="cl'+(free?' off':'')+'">'+STEPS.map((t,i)=>
+      '<button type="button" class="ck'+(on[i]?' on':'')+'" data-act="chk" data-code="'+code+'" data-i="'+i+'" role="checkbox" aria-checked="'+on[i]+'"'+(done?' disabled':'')+'><span class="bx">'+ic('check')+'</span><span>'+(i+1)+'. '+esc(t)+'</span></button>').join('')+'</div>'+
+    '<button type="button" class="ck free'+(free?' on':'')+'" data-act="free" data-code="'+code+'" role="checkbox" aria-checked="'+free+'"'+(done?' disabled':'')+'><span class="bx">'+ic('check')+'</span><span>Esta aula não usa o checklist (ex.: aula explicativa)</span></button>';
+}
+const clBox = code => '<div class="clw" data-code="'+code+'">'+clHTML(code)+'</div>';
+function refreshCl(code){
+  const a = document.activeElement, keep = a && a.dataset && a.dataset.act ? [a.dataset.act, a.dataset.i] : null;
+  document.querySelectorAll('.clw[data-code="'+code+'"]').forEach(e=>{ e.innerHTML = clHTML(code); });
+  const ok = canFinish(code);
+  document.querySelectorAll('.fin[data-code="'+code+'"]').forEach(b=>{ b.disabled = !ok; });
+  document.querySelectorAll('.finhint[data-code="'+code+'"]').forEach(p=>{ p.textContent = ok ? '' : 'Marque as '+STEPS.length+' etapas para concluir a aula.'; });
+  document.querySelectorAll('[data-prog="'+code+'"]').forEach(e=>{ e.textContent = progText(code); });
+  if(keep){ const sel = '.clw[data-code="'+code+'"] [data-act="'+keep[0]+'"]'+(keep[1]!==undefined?'[data-i="'+keep[1]+'"]':''); const n = document.querySelector(sel); if(n) n.focus({preventScroll:true}); }
+}
+
 /* ---------- renderização ---------- */
 function renderStats(s){
   $('#stats').innerHTML =
@@ -341,7 +382,9 @@ function renderToday(s){
     '<div class="mod-name">Módulo '+l.mod.id+' · '+esc(l.mod.part)+'</div>'+
     '<label class="lb" for="tTitle">Nome da aula</label>'+
     '<input class="field" id="tTitle" data-code="'+l.code+'" maxlength="120" placeholder="Ex.: MO2V12 - Jack Hannaford 03" value="'+esc(S.titles[l.code]||'')+'" autocomplete="off">'+
-    '<div class="btn-row"><button class="btn" data-act="finish" data-code="'+l.code+'">'+(s.todayDone?'Fazer mais uma (extra)':'Concluir aula')+'</button></div>'+
+    clBox(l.code)+
+    '<div class="btn-row"><button class="btn fin" data-act="finish" data-code="'+l.code+'"'+(canFinish(l.code)?'':' disabled')+'>'+(s.todayDone?'Concluir mais uma (extra)':'Concluir aula')+'</button></div>'+
+    '<p class="finhint" data-code="'+l.code+'">'+(canFinish(l.code)?'':'Marque as '+STEPS.length+' etapas para concluir a aula.')+'</p>'+
     '<button class="link" data-act="goto">Ver na trilha</button>';
 }
 function renderProg(s){
@@ -405,7 +448,7 @@ function renderTrail(s){
         h += '<div class="row'+(isCur?' cur':'')+'"'+(isCur?' id="curRow"':'')+' style="--off:'+off+'px">'+
           (isCur?'<div class="bub">Começar</div>':'')+
           '<button class="node '+st+'" data-act="open" data-code="'+l.code+'" aria-label="Aula '+l.code+(t?', '+esc(t):'')+(done?', concluída':'')+'">'+ic(done?'check':'star')+'</button>'+
-          '<div class="lab '+(off>0?'l':'r')+'"><b>'+l.code+'</b><span data-title="'+l.code+'" class="'+(t?'':'empty')+'">'+(t?esc(t):'Sem nome')+'</span></div></div>';
+          '<div class="lab '+(off>0?'l':'r')+'"><b>'+l.code+'</b><span data-title="'+l.code+'" class="'+(t?'':'empty')+'">'+(t?esc(t):'Sem nome')+'</span><small data-prog="'+l.code+'">'+progText(l.code)+'</small></div></div>';
       });
       h += '</div>';
     }
@@ -435,13 +478,15 @@ function openLesson(code){
     '<h3>'+code+'</h3><p class="sub">Módulo '+l.mod.id+' · '+esc(l.mod.part)+' · previsto para '+esc(fmtLong(l.date))+'</p>'+
     '<label class="lb" for="mTitle">Nome da aula</label>'+
     '<input class="field" id="mTitle" data-code="'+code+'" maxlength="120" placeholder="Ex.: MO2V12 - Jack Hannaford 03" value="'+esc(S.titles[code]||'')+'" autocomplete="off">'+
+    clBox(code)+
     '<label class="lb" for="mNote">Anotações</label>'+
     '<textarea class="field" id="mNote" data-code="'+code+'" maxlength="600" placeholder="Palavras novas, dúvidas, o que você quer revisar">'+esc(S.notes[code]||'')+'</textarea>'+
     (when?'<label class="lb" for="mDate">Concluída em</label><input class="field" type="date" id="mDate" data-code="'+code+'" value="'+when+'">':'')+
     '<div class="btn-row">'+(when
       ? '<button class="btn danger" data-act="undo" data-code="'+code+'">Desfazer conclusão</button>'
-      : '<button class="btn" data-act="finish" data-code="'+code+'">Concluir aula</button>')+
-    '<button class="btn ghost" data-act="close">Fechar</button></div>');
+      : '<button class="btn fin" data-act="finish" data-code="'+code+'"'+(canFinish(code)?'':' disabled')+'>Concluir aula</button>')+
+    '<button class="btn ghost" data-act="close">Fechar</button></div>'+
+    (when?'':'<p class="finhint" data-code="'+code+'">'+(canFinish(code)?'':'Marque as '+STEPS.length+' etapas para concluir a aula.')+'</p>'));
 }
 function celebrate(code, before, after){
   const l = LESSONS.find(x=>x.code===code);
@@ -461,6 +506,7 @@ function celebrate(code, before, after){
   confetti();
 }
 function finish(code){
+  if(!canFinish(code)) return;
   const before = calc();
   S.done[code] = iso(new Date());
   persist();
@@ -471,7 +517,7 @@ function finish(code){
 /* ---------- confete ---------- */
 function confetti(){
   if(matchMedia('(prefers-reduced-motion:reduce)').matches) return;
-  const cv = $('#fx'), ctx = cv.getContext('2d');
+  const cv = $('#fx'), ctx = cv.getContext('2d'); if(!ctx) return;
   cv.width = innerWidth; cv.height = innerHeight;
   const cols = ['#58cc02','#1cb0f6','#ffc800','#ff9600','#ce82ff','#ff4b4b'];
   const ps = Array.from({length:90},()=>({x:innerWidth/2,y:innerHeight*.4,vx:(Math.random()-.5)*14,vy:-Math.random()*13-3,
@@ -503,7 +549,9 @@ document.addEventListener('click', e=>{
   if(e.target === ov){ closeSheet(); return; }
   const b = e.target.closest('[data-act]'); if(!b) return;
   const a = b.dataset.act, code = b.dataset.code;
-  if(a==='open') openLesson(code);
+  if(a==='chk'){ const i = +b.dataset.i, arr = checksOf(code); arr[i] = !arr[i]; S.checks[code] = arr; persist(); refreshCl(code); }
+  else if(a==='free'){ S.free[code] = !S.free[code]; persist(); refreshCl(code); }
+  else if(a==='open') openLesson(code);
   else if(a==='close') { closeSheet(); renderAll(); }
   else if(a==='finish'){ const open = ov.classList.contains('on'); if(open) ov.classList.remove('on'); finish(code); }
   else if(a==='undo'){ delete S.done[code]; persist(); closeSheet(); renderAll(); }
@@ -533,7 +581,7 @@ document.addEventListener('keydown', e=>{ if(e.key==='Escape' && ov.classList.co
       if(snap.exists){
         const remote = norm(JSON.parse(JSON.stringify(snap.data())));
         if(dirty){
-          S = {titles:{...remote.titles,...S.titles},notes:{...remote.notes,...S.notes},done:{...remote.done,...S.done},collapsed:{...remote.collapsed,...S.collapsed}};
+          S = {titles:{...remote.titles,...S.titles},notes:{...remote.notes,...S.notes},done:{...remote.done,...S.done},collapsed:{...remote.collapsed,...S.collapsed},checks:{...remote.checks,...S.checks},free:{...remote.free,...S.free}};
         } else S = remote;
         try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){}
         dbRef = ref; dbOk = true;
